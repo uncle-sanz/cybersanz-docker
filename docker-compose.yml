@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_USER: radius_user
+      POSTGRES_PASSWORD: radius_pass
+      POSTGRES_DB: radius_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - radius-net
+
+  ldap:
+    image: osixia/openldap:1.5.0
+    container_name: ldap
+    environment:
+      LDAP_ORGANISATION: "Example Org"
+      LDAP_DOMAIN: "example.org"
+      LDAP_ADMIN_PASSWORD: admin
+    ports:
+      - "389:389"
+      - "636:636"
+    networks:
+      - radius-net
+
+  freeradius1:
+    image: freeradius/freeradius-server:3.1
+    container_name: freeradius1
+    depends_on:
+      - postgres
+      - ldap
+    networks:
+      - radius-net
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+    volumes:
+      - ./freeradius/config:/etc/freeradius
+
+  freeradius2:
+    image: freeradius/freeradius-server:3.1
+    container_name: freeradius2
+    depends_on:
+      - postgres
+      - ldap
+    networks:
+      - radius-net
+    ports:
+      - "1814:1812/udp"
+      - "1815:1813/udp"
+    volumes:
+      - ./freeradius/config:/etc/freeradius
+
+  haproxy:
+    image: haproxy:2.9
+    container_name: haproxy
+    depends_on:
+      - freeradius1
+      - freeradius2
+    networks:
+      - radius-net
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg
+
+volumes:
+  pgdata:
+
+networks:
+  radius-net:
+
